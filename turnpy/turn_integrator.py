@@ -230,7 +230,8 @@ The sections argument is a dictionary with a few attrbutes:
 'buttons' - array, required array of buttons with text and callback_id, used if the interactive_type is a 'button'.
 'list_button' - text, required text of the list button for interactive_type = 'list'
 'list_title' - text, required title text for the list for interactive_type = 'list'
-'list_items' - array, required array of items with text and callback_id for interactive_type = 'list'
+'list_items' - array, required array of items with text and callback_id for interactive_type = 'list'.
+    An item may also have a description, shown under its text.
 Further details about the API call here:
 https://whatsapp.turn.io/docs/api/messages#interactive-messages
 """
@@ -260,18 +261,18 @@ def send_interactive_message(
     if bsuid:
         message_data.update({"recipient": bsuid})
 
-    if sections["header_text"]:
+    if sections.get("header_text"):
         message_data["interactive"]["header"] = {
             "type": "text",
             "text": sections["header_text"],
         }
-    elif sections["header_image"]:
+    elif sections.get("header_image"):
         message_data["interactive"]["header"] = {
             "type": "image",
             "id": sections["header_image"],
         }
 
-    if sections["footer_text"]:
+    if sections.get("footer_text"):
         message_data["interactive"]["footer"] = {"text": sections["footer_text"]}
 
     if interactive_type == "button":
@@ -293,9 +294,10 @@ def send_interactive_message(
         ]
         message_data["interactive"]["action"]["sections"][0]["rows"] = []
         for list_item in sections["list_items"]:
-            message_data["interactive"]["action"]["sections"][0]["rows"].append(
-                {"id": list_item["callback_id"], "title": list_item["text"]}
-            )
+            row = {"id": list_item["callback_id"], "title": list_item["text"]}
+            if list_item.get("description"):
+                row["description"] = list_item["description"]
+            message_data["interactive"]["action"]["sections"][0]["rows"].append(row)
 
     response = send_message(line_name, message_data, token=token)
     logger.debug(f"Sent interactive message response: {response.text}")

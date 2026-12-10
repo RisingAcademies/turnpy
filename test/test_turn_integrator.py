@@ -213,7 +213,11 @@ def test_send_interactive_message_list(msisdn, bsuid):
             "list_button": "Click here",
             "list_title": "Interesting list",
             "list_items": [
-                {"callback_id": "1234", "text": "Test item 1"},
+                {
+                    "callback_id": "1234",
+                    "text": "Test item 1",
+                    "description": "Test description 1",
+                },
                 {"callback_id": "1235", "text": "Test item 2"},
             ],
         },
@@ -222,6 +226,82 @@ def test_send_interactive_message_list(msisdn, bsuid):
 
     assert response.status_code == 200
     assert response_text["messages"][0]["id"]
+
+
+# The payload turnpy would post, captured without calling Turn.
+def interactive_payload(interactive_type, sections):
+    posted = []
+
+    def capture(_url, headers=None, json=None):
+        posted.append(json)
+
+        class Response:
+            text = "{}"
+
+        return Response()
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(turn_integrator.requests, "post", capture)
+        turn_integrator.send_interactive_message(
+            msisdn="27820001111",
+            bsuid="",
+            line_name=None,
+            interactive_type=interactive_type,
+            sections=sections,
+            token="ABCD",
+        )
+
+    return posted[0]["interactive"]
+
+
+def test_a_list_item_description_is_sent_only_when_given():
+    interactive = interactive_payload(
+        "list",
+        {
+            "body_text": "Testbody",
+            "list_button": "Click here",
+            "list_title": "Interesting list",
+            "list_items": [
+                {
+                    "callback_id": "1234",
+                    "text": "Test item 1",
+                    "description": "Test description 1",
+                },
+                {"callback_id": "1235", "text": "Test item 2"},
+            ],
+        },
+    )
+
+    assert interactive["action"]["sections"][0]["rows"] == [
+        {"id": "1234", "title": "Test item 1", "description": "Test description 1"},
+        {"id": "1235", "title": "Test item 2"},
+    ]
+
+
+def test_an_interactive_message_needs_no_header_or_footer_keys():
+    interactive = interactive_payload(
+        "button",
+        {
+            "body_text": "Testbody",
+            "buttons": [{"callback_id": "1234", "text": "Testbutton 1"}],
+        },
+    )
+
+    assert "header" not in interactive
+    assert "footer" not in interactive
+
+
+def test_a_header_image_is_used_without_a_header_text_key():
+    interactive = interactive_payload(
+        "button",
+        {
+            "header_image": "media-id-1",
+            "body_text": "Testbody",
+            "buttons": [{"callback_id": "1234", "text": "Testbutton 1"}],
+        },
+    )
+
+    assert interactive["header"] == {"type": "image", "id": "media-id-1"}
 
 
 @pytest.mark.vcr()
